@@ -19,6 +19,7 @@ SUCCESS_KEYWORDS = [
     "Checkin! Got",                             # 成功获得点数
     "Checkin Repeats! Please Try Tomorrow",     # 旧版重复签到提示
     "Today's observation logged. Return tomorrow for more points.", # 新版重复签到提示
+    "Already checked in today",                 # 2026-12 新版重复签到提示（Come back tomorrow）
 ]
 
 
@@ -59,7 +60,7 @@ def glados_checkin():
             print(f"签到返回 code={code} | message={message}")
 
             # 判断是否属于“正常结束”范畴
-            is_success = code == 0 or any(kw in message for kw in SUCCESS_KEYWORDS)
+            is_success = code in (0, 1) or any(kw in message for kw in SUCCESS_KEYWORDS)
 
             if not is_success:
                 raise ValueError(f"签到失败（非重复）: code={code} message={message}")
