@@ -5,6 +5,9 @@ on:
     - cron: '30 16 * * *'          # 每天北京时间 0:30
   workflow_dispatch:               # 支持手动触发
 
+permissions:
+  contents: write   # 末尾保活步骤需要提交，签到本身只读
+
 # 设置全局环境变量，解决 Node.js 20 弃用警告
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -35,3 +38,26 @@ jobs:
           GLADOS: ${{ secrets.GLADOS }}
         # 使用 -u 参数强制刷新日志输出，防止 Actions 缓冲导致日志显示延迟
         run: python -u checkin.py
+
+      # 兜底保活：签到每天跑，由它兜住"60 天无提交即禁用定时任务"这条规则。
+      # 与 keepalive.yml 互为备份；保活失败不影响签到结论，因此 continue-on-error。
+      - name: 保活（距上次提交超过 20 天才更新）
+        continue-on-error: true
+        env:
+          THRESHOLD: 20
+        run: |
+          set -eu
+          last=$(git log -1 --format=%ct)
+          days=$(( ($(date +%s) - last) / 86400 ))
+          echo "距上次提交 ${days} 天（阈值 ${THRESHOLD} 天）"
+          if [ "$days" -lt "${THRESHOLD}" ]; then
+            echo "未超过阈值，跳过"
+            exit 0
+          fi
+          mkdir -p .github
+          printf 'Last railgun keepalive: %s\n' "$(date -u '+%F %T UTC')" > .github/last-keepalive.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/last-keepalive.txt
+          git commit -m "chore: keepalive（${days} 天无提交）"
+          git push
